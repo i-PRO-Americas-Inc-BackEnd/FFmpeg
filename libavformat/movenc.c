@@ -5451,7 +5451,7 @@ static int mov_write_tfdt_tag(AVIOContext *pb, MOVTrack *track)
     ffio_wfourcc(pb, "tfdt");
     avio_w8(pb, 1); /* version */
     avio_wb24(pb, 0);
-    avio_wb64(pb, track->cluster[0].dts - track->start_dts);
+    avio_wb64(pb, (uint64_t)(track->cluster[0].dts - track->start_dts) + track->tfdt_offset);
     return update_size(pb, pos);
 }
 
@@ -7862,6 +7862,16 @@ static int mov_init(AVFormatContext *s)
         if (!track)
             continue;
 
+        track->tfdt_offset_us = 0;
+        track->tfdt_offset = 0;
+
+        if (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO ||
+            st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+            AVDictionaryEntry *e = av_dict_get(st->metadata, "tfdt_offset", NULL, 0);
+            if (e)
+                track->tfdt_offset_us = strtoll(e->value, NULL, 10);
+        }
+
         if (!track->st) {
             track->st  = st;
             track->par = st->codecpar;
@@ -8044,6 +8054,11 @@ static int mov_init(AVFormatContext *s)
         }
 
         avpriv_set_pts_info(st, 64, 1, track->timescale);
+
+        if (track->tfdt_offset_us > 0) {
+            /* convert microseconds -> track timescale ticks */
+            track->tfdt_offset = av_rescale(track->tfdt_offset_us, track->timescale, AV_TIME_BASE);
+        }
 
         if (mov->encryption_scheme == MOV_ENC_CENC_AES_CTR) {
             ret = ff_mov_cenc_init(&track->cenc, mov->encryption_key,

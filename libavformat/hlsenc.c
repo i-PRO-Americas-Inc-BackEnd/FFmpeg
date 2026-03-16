@@ -262,6 +262,7 @@ typedef struct HLSContext {
     char *headers;
     int has_default_key; /* has DEFAULT field of var_stream_map */
     int has_video_m3u8; /* has video stream m3u8 list */
+    int64_t tfdt_offset;  /* video track tfdt offset used by HLS muxer (microseconds) */
 } HLSContext;
 
 static int strftime_expand(const char *fmt, char **dest)
@@ -902,6 +903,14 @@ static int hls_mux_init(AVFormatContext *s, VariantStream *vs)
         st->time_base = vs->streams[i]->time_base;
         av_dict_copy(&st->metadata, vs->streams[i]->metadata, 0);
         st->id = vs->streams[i]->id;
+
+        /* Propagate tfdt offset to inner fMP4 muxer via stream metadata */
+        if (hls->segment_type == SEGMENT_TYPE_FMP4) {
+            if ((st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO ||
+                 st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) &&
+                hls->tfdt_offset > 0)
+                av_dict_set_int(&st->metadata, "tfdt_offset", hls->tfdt_offset, 0);
+        }
     }
 
     vs->start_pos = 0;
@@ -3203,6 +3212,7 @@ static const AVOption options[] = {
     {"timeout", "set timeout for socket I/O operations", OFFSET(timeout), AV_OPT_TYPE_DURATION, { .i64 = -1 }, -1, INT_MAX, .flags = E },
     {"ignore_io_errors", "Ignore IO errors for stable long-duration runs with network output", OFFSET(ignore_io_errors), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, E },
     {"headers", "set custom HTTP headers, can override built in default headers", OFFSET(headers), AV_OPT_TYPE_STRING, { .str = NULL }, 0, 0, E },
+    {"hls_tfdt_offset", "Add tfdt time offset for audio/video", OFFSET(tfdt_offset), AV_OPT_TYPE_DURATION, { .i64 = 0 }, 0, INT64_MAX, E },
     { NULL },
 };
 

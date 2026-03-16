@@ -176,6 +176,9 @@ typedef struct MOVTrack {
     int first_iamf_idx;
     int last_iamf_idx;
     AVIOContext *iamf_buf;
+
+    int64_t tfdt_offset_us; /* duration in microseconds */
+    uint64_t tfdt_offset;   /* in track timescale ticks */
 } MOVTrack;
 
 typedef enum {
